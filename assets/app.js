@@ -70,6 +70,33 @@ async function photoOf(day) {
   return photoCache[day];
 }
 
+
+// Vraies pages du livret (publiées chiffrées avec le calendrier public ; clé donnée le jour venu).
+const BOOK_SITE = "https://obstraqueur.github.io/Calendrier_Avent/";
+let bookCards = null;
+const bookCache = {};
+async function bookPages(day) {
+  if (!day || !crypto.subtle) return null;
+  bookCards ||= rpc("advent_cards", { p_lang: "fr" }).catch(() => []);
+  const c = (await bookCards).find((x) => x.day === day && x.key);
+  if (!c) return null;
+  if (bookCache[day]) return bookCache[day];
+  const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(c.key), (ch) => ch.charCodeAt(0)), "AES-GCM", false, ["decrypt"]);
+  const urls = [];
+  for (let n = 1; n <= c.pages; n++) {
+    const raw = new Uint8Array(await (await fetch(`${BOOK_SITE}assets/avent/${day.slice(0, 4)}/fr/${day}-${n}.bin`)).arrayBuffer());
+    const img = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, key, raw.slice(12));
+    urls.push(URL.createObjectURL(new Blob([img], { type: "image/webp" })));
+  }
+  return (bookCache[day] = urls);
+}
+async function fillBook(el, day, title) {
+  const pages = await bookPages(day).catch(() => null);
+  if (!pages || !el.isConnected) return;
+  el.className = "book";
+  el.innerHTML = pages.map((u, n) => `<img class="book__page" src="${u}" alt="${esc(title)} — ${n + 1}/${pages.length}">`).join("");
+}
+
 // ---------------------------------------------------------------- clé personnelle
 const params = new URLSearchParams(location.search);
 let KEY = params.get("k") || "";
@@ -273,11 +300,12 @@ async function viewDay(day) {
   const r = ruthOf(day);
   root.innerHTML = hero(`<a class="back" href="#">← Retour</a>`) + `<main>
     <section class="card" id="gift-zone"><p class="kicker">${esc(cap(frDate(day)))}</p>${await giftBlock(x)}</section>
-    ${r?.open ? `<section class="card"><p class="kicker">La méditation du jour</p><h2 class="h2">${esc(r.title)}</h2><div class="meditation">${richText(r.text)}</div></section>` : ""}
+    ${r?.open ? `<section class="card"><p class="kicker">La méditation du jour</p><h2 class="h2">${esc(r.title)}</h2><div class="meditation" id="day-book">${richText(r.text)}</div></section>` : ""}
     <nav class="day-nav">${reachable(prev) ? `<a class="btn btn--ghost" href="#/jour/${prev.day}">← ${+prev.day.slice(8)}</a>` : "<span></span>"}
       ${reachable(next) ? `<a class="btn btn--ghost" href="#/jour/${next.day}">${+next.day.slice(8)} →</a>` : "<span></span>"}</nav>
   </main>`;
   bindGift(x);
+  if (r?.open && $("#day-book")) fillBook($("#day-book"), day, r.title);
   scrollTo(0, 0);
 }
 
@@ -315,7 +343,8 @@ function openReader(day) {
   readerDay = day;
   $("#reader-date").textContent = frDate(r.day);
   $("#reader-title").textContent = r.title;
-  $("#reader-text").innerHTML = richText(r.text);
+  $("#reader-text").className = "meditation"; $("#reader-text").innerHTML = richText(r.text);
+  fillBook($("#reader-text"), r.day, r.title);
   $("#r-prev").disabled = i <= 0; $("#r-next").disabled = i >= open.length - 1;
   $("#reader-scroll").scrollTop = 0;
   if (!$("#reader").open) $("#reader").showModal();
