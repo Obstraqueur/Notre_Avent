@@ -271,6 +271,18 @@ function bindGift(x) {
     } catch (e) { fail(e); }
   };
   $("#file", zone).onchange = (e) => { setPhoto(e.target.files[0]); e.target.value = ""; };
+  // Brouillon : le texte est gardé dans ce navigateur à chaque frappe, jusqu'à l'envoi du cadeau.
+  const dkey = `notre-avent-brouillon-${x.day}`;
+  try {
+    const dr = JSON.parse(localStorage.getItem(dkey) || "null");
+    if (dr && (dr.msg || dr.vs || dr.vr)) {
+      form.msg.value = dr.msg || ""; form.vs.value = dr.vs || ""; form.vr.value = dr.vr || "";
+      toast("Ton brouillon a été retrouvé");
+    }
+  } catch {}
+  form.addEventListener("input", () => {
+    try { localStorage.setItem(dkey, JSON.stringify({ msg: form.msg.value, vs: form.vs.value, vr: form.vr.value })); } catch {}
+  });
   form.addEventListener("paste", (e) => {
     const f = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
     if (f) { e.preventDefault(); setPhoto(f); }
@@ -286,6 +298,7 @@ function bindGift(x) {
       if (photoState?.photo) photoCache[x.day] = photoState.photo;
       const was = !!x.gift;
       state.editing = false;
+      try { localStorage.removeItem(`notre-avent-brouillon-${x.day}`); } catch {}
       toast(was ? "Cadeau modifié" : "Cadeau prêt ♥");
       await loadDuo(); await route();
     } catch (err) { busy(btn, false); fail(err); }
