@@ -10,7 +10,7 @@ const SUPABASE_KEY = "sb_publishable_PKSl-Jbjvz-Rd2OhF1GTNQ_dZbUlCkC";
 const RUTH_FAMILY = "ab75c2ee-abae-4dfe-b8ba-a8d5e0a8581a";   // calendrier Ruth de la Famille Jean
 // À partir de ce jour (et jusqu'à la veille du dernier jour), les cadeaux encore vides deviennent
 // « un passage + un défi ». Le dernier jour (le 24), on s'offre tous les deux : 24 raisons + l'album du repas.
-const DEFI_FROM = "2026-12-20";
+const DEFI_FROM = "2026-12-17";
 
 // ---------------------------------------------------------------- outils
 const $ = (s, el = document) => el.querySelector(s);
@@ -204,7 +204,7 @@ function ruthCard(day) {
 const who = (slot) => { const d = state.duo; return slot === d.me.slot ? d.me.name : (d.partner?.name || "l'autre"); };
 const partnerName = () => state.duo.partner?.name || "l'autre";
 const isLast = (x) => x && x.day === state.duo.end;
-const isDefi = (x) => x && x.day >= DEFI_FROM && x.day < state.duo.end && !(x.gift && (x.gift.has_photo || x.gift.message));
+const isDefi = (x) => x && x.day >= DEFI_FROM && x.day < state.duo.end;
 const reasonsCount = (a) => (a || []).filter((r) => r && r.trim()).length;
 const focusDay = () => { const d = state.duo; return d.today < d.start ? d.start : d.today > d.end ? d.end : d.today; };
 
@@ -356,7 +356,7 @@ function bindGift(x) {
     e.preventDefault();
     const btn = $("button[type=submit]", form); busy(btn, true);
     try {
-      await rpc("duo_put", { p_key: KEY, p_day: x.day, p_message: F("msg").value.trim(), p_verse: F("vs").value.trim(), p_verse_ref: F("vr").value.trim(),
+      await rpc("duo_put", { p_key: KEY, p_day: x.day, p_message: form.msg ? F("msg").value.trim() : (x.gift?.message || ""), p_verse: F("vs").value.trim(), p_verse_ref: F("vr").value.trim(),
         p_photo: photoState?.photo || "", p_thumb: photoState?.thumb || "", p_keep_photo: !photoState, p_challenge: F("defi").value.trim() });
       delete photoCache[x.day];
       if (photoState?.photo) photoCache[x.day] = photoState.photo;
