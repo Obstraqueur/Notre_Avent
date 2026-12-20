@@ -175,3 +175,8 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 0 
 .up { display: grid; gap: 4px; margin-top: 10px; font-size: .9rem; color: var(--muted); }
 .up__bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } .up__bar i { display: block; height: 100%; width: 0; background: var(--rose); transition: width .2s; }
 .up--err { color: #B3261E; } .up--err .up__bar { display: none; }
+
+/* Onglets Calendrier / Le village */
+.tabs { display: flex; gap: 6px; justify-content: center; margin-top: 14px; }
+.tabs a { padding: 8px 16px; border-radius: 999px; color: #FDE7C8; text-decoration: none; font-weight: 800; font-size: .92rem; border: 1px solid rgba(253,231,200,.35); }
+.tabs a.is-on { background: #FDE7C8; color: var(--wine); border-color: #FDE7C8; }

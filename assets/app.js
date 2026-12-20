@@ -5,6 +5,8 @@
 // Données : Supabase (projet « Cadeaux de Noël »), règles dans
 // Cadeaux_de_Noel/supabase/migrations/20261201130000_notre_avent_liens.sql.
 
+import { viewVillage } from "./village.js";
+
 const SUPABASE_URL = "https://ekcpvezajijhrpgwgqwh.supabase.co";
 const SUPABASE_KEY = "sb_publishable_PKSl-Jbjvz-Rd2OhF1GTNQ_dZbUlCkC";
 const RUTH_FAMILY = "ab75c2ee-abae-4dfe-b8ba-a8d5e0a8581a";   // calendrier Ruth de la Famille Jean
@@ -151,13 +153,15 @@ async function loadDuo() { state.duo = KEY ? await rpc("duo_page", { p_key: KEY 
 async function route() {
   if (!state.duo) return viewNoKey();
   if (!state.duo.me.name) return viewName();
+  const v = location.hash.match(/^#\/village(?:\/(\d+))?$/);
+  if (v) return viewVillage(root, { rpc, KEY, esc, toast, hero, tabs }, v[1] === undefined ? null : +v[1]);
   const m = location.hash.match(/^#\/jour\/(\d{4}-\d{2}-\d{2})$/);
   return m ? viewDay(m[1]) : viewHome();
 }
 window.addEventListener("hashchange", () => route().catch(fail));
 function fail(e) { console.error(e); toast(e.message || "Une erreur est survenue.", true); }
 
-function hero(inner = "") {
+function hero(inner = "", after = "") {
   const d = state.duo;
   const names = d && d.me.name ? [d.me.name, d.partner?.name].filter(Boolean).map(esc).join(" & ") : "";
   const left = Math.round((asDate(`${parisToday().slice(0, 4)}-12-25`) - asDate(parisToday())) / 864e5);
@@ -165,9 +169,11 @@ function hero(inner = "") {
     <p class="hero__heart">♥</p>
     <h1>${esc(d?.name || "Notre Avent")}</h1>
     <p class="hero__names">${names || "Un cadeau chacun son tour, jusqu'à Noël."}</p>
-    ${left > 0 && left < 40 ? `<span class="pill">${left === 1 ? "Noël, c'est demain !" : `Plus que ${left} jours avant Noël`}</span>` : ""}
+    ${left > 0 && left < 40 ? `<span class="pill">${left === 1 ? "Noël, c'est demain !" : `Plus que ${left} jours avant Noël`}</span>` : ""}${after}
   </header>`;
 }
+
+const tabs = (on) => `<nav class="tabs"><a href="#" class="${on === "cal" ? "is-on" : ""}">Calendrier</a><a href="#/village" class="${on === "village" ? "is-on" : ""}">Le village</a></nav>`;
 
 function viewNoKey() {
   root.innerHTML = hero() + `<main><section class="card auth">
@@ -211,7 +217,7 @@ const focusDay = () => { const d = state.duo; return d.today < d.start ? d.start
 async function viewHome() {
   const d = state.duo, today = d.today, focus = focusDay();
   const fd = d.days.find((x) => x.day === focus);
-  root.innerHTML = hero() + `<main>
+  root.innerHTML = hero("", tabs("cal")) + `<main>
     <div class="today">
       ${isLast(fd) ? `<section class="card last-card"><p class="kicker">${focus === today ? "Aujourd'hui" : "Dernier jour"} · ${esc(frDate(focus))}</p>
           <h2 class="h2">Le 24, on s'offre tous les deux</h2><p class="muted">Nos 24 raisons, et l'album du repas de famille.</p>
