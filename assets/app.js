@@ -295,8 +295,13 @@ async function giftBlock(x) {
 function editor(x) {
   const g = x.gift || {}, d = state.duo;
   if (isDefi(x)) return `<h2 class="h2">${x.day === d.today ? "C'est ton tour" : "Préparer ce jour"} : un passage et un défi pour ${esc(partnerName())}</h2>
-    <p class="muted" style="margin-top:-4px">Un passage biblique, puis un défi : une façon concrète de le vivre aujourd'hui. ${x.day > d.today ? `Il restera caché jusqu'au ${esc(frDate(x.day, { day: "numeric", month: "long" }))}.` : `Dès que tu l'enregistres, ${esc(partnerName())} peut l'ouvrir.`}</p>
+    <p class="muted" style="margin-top:-4px">Une photo, un passage biblique, puis un défi : une façon concrète de le vivre aujourd'hui. ${x.day > d.today ? `Il restera caché jusqu'au ${esc(frDate(x.day, { day: "numeric", month: "long" }))}.` : `Dès que tu l'enregistres, ${esc(partnerName())} peut l'ouvrir.`}</p>
     <form id="f-gift">
+      <div class="field"><span class="field__label">Photo</span>
+        <div class="imgpick"><img id="pv" alt="" src="${g.has_photo ? photoCache[x.day] || g.thumb : ""}" ${g.has_photo ? "" : "hidden"}>
+          <div class="row"><label class="btn btn--ghost" style="cursor:pointer"><span id="pick-label">${g.has_photo ? "Changer la photo" : "Choisir une photo"}</span><input type="file" accept="image/*" id="file" hidden></label>
+            <button type="button" class="btn btn--ghost" id="rm" ${g.has_photo ? "" : "hidden"}>Retirer</button></div>
+          <p class="help">Elle apparaît aussi sur la case du jour, dans la vue d'ensemble.</p></div></div>
       <div class="field"><label for="vr">Passage</label><input class="input" id="vr" name="vr" maxlength="120" placeholder="Philippiens 2:3-4" value="${esc(g.verse_ref || "")}"></div>
       <div class="field"><label for="vs">Texte du passage</label><textarea class="input" id="vs" name="vs" maxlength="2000" style="min-height:110px" placeholder="« Ne faites rien par esprit de rivalité… »">${esc(g.verse || "")}</textarea></div>
       <div class="field"><label for="defi">Le défi</label><textarea class="input" id="defi" name="defi" maxlength="2000" style="min-height:90px" placeholder="Aujourd'hui, je te propose de…">${esc(g.challenge || "")}</textarea></div>
