@@ -13,6 +13,9 @@ export const VILLAGES = [
   { name: "La pratique de la foi", q: ["Dans quel type d'église aimons-nous aller ?", "Quelles sont nos doctrines ?", "Les dons spirituels…"] },
   { name: "Le travail", q: ["Quelle vie de travail voulons-nous avoir ?"] },
   { name: "La vie simple, la vie réfléchie", q: ["Vie simple ou vie réfléchie ?"] },
+  { name: "La réalité spirituelle", q: ["La réalité spirituelle (formation en ligne)"] },
+  { name: "La consécration", q: ["La consécration"] },
+  { name: "La situation familiale", q: ["La situation familiale"] },
 ];
 
 // ------------------------------------------------------------------ géométrie de la carte
