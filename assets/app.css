@@ -157,3 +157,21 @@ footer { text-align: center; color: var(--muted); font-size: .85rem; padding: 0 
 .book { display: grid; gap: 12px; }
 .book__page { width: 100%; height: auto; border-radius: 6px; background: var(--cream); box-shadow: 0 8px 22px -14px rgba(80,30,10,.55); }
 .reader__body .book { margin: 0 -8px; }
+
+/* Fin de l'Avent : défis, le 24 (raisons + album) */
+.defi { padding: 16px 18px; border-radius: 14px; background: var(--rose-soft); border-left: 4px solid var(--rose); }
+.defi__k { margin: 0 0 4px; font-size: .78rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--rose); }
+.defi__t { margin: 0; font-size: 1.08rem; line-height: 1.55; white-space: pre-wrap; }
+.last-card { background: linear-gradient(135deg, #FFF2E6, var(--rose-soft)); }
+.day--both { background: linear-gradient(135deg, #FFE0C2, #F7C9CE); }
+.reasons { margin: 0 0 14px; padding-left: 2.2em; display: grid; gap: 8px; }
+.reasons li::marker { color: var(--rose); font-weight: 800; }
+.reasons--show li { font-size: 1.06rem; line-height: 1.5; animation: rise .5s both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.album { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.album__item { position: relative; margin: 0; border-radius: 12px; overflow: hidden; background: var(--cream); aspect-ratio: 1; }
+.album__item img, .album__item video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+.album__del { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; cursor: pointer; }
+.up { display: grid; gap: 4px; margin-top: 10px; font-size: .9rem; color: var(--muted); }
+.up__bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } .up__bar i { display: block; height: 100%; width: 0; background: var(--rose); transition: width .2s; }
+.up--err { color: #B3261E; } .up--err .up__bar { display: none; }

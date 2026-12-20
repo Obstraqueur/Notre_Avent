@@ -8,6 +8,9 @@
 const SUPABASE_URL = "https://ekcpvezajijhrpgwgqwh.supabase.co";
 const SUPABASE_KEY = "sb_publishable_PKSl-Jbjvz-Rd2OhF1GTNQ_dZbUlCkC";
 const RUTH_FAMILY = "ab75c2ee-abae-4dfe-b8ba-a8d5e0a8581a";   // calendrier Ruth de la Famille Jean
+// À partir de ce jour (et jusqu'à la veille du dernier jour), les cadeaux encore vides deviennent
+// « un passage + un défi ». Le dernier jour (le 24), on s'offre tous les deux : 24 raisons + l'album du repas.
+const DEFI_FROM = "2026-12-20";
 
 // ---------------------------------------------------------------- outils
 const $ = (s, el = document) => el.querySelector(s);
@@ -97,6 +100,36 @@ async function fillBook(el, day, title) {
   el.innerHTML = pages.map((u, n) => `<img class="book__page" src="${u}" alt="${esc(title)} — ${n + 1}/${pages.length}">`).join("");
 }
 
+// Album du 24 : photos réduites dans le navigateur, vidéos telles quelles (50 Mo au plus).
+const MEDIA_URL = (p) => `${SUPABASE_URL}/storage/v1/object/public/duo-media/${p}`;
+function upload(path, blob, type, onProgress) {
+  return new Promise((ok, ko) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", `${SUPABASE_URL}/storage/v1/object/duo-media/${path}`);
+    x.setRequestHeader("apikey", SUPABASE_KEY);
+    x.setRequestHeader("Content-Type", type);
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    x.onload = () => (x.status < 300 ? ok() : ko(new Error(x.status === 413 ? "Fichier trop lourd (50 Mo au plus)." : "L'envoi a échoué.")));
+    x.onerror = () => ko(new Error("Pas de connexion internet."));
+    x.send(blob);
+  });
+}
+async function sendMedia(file, onProgress) {
+  const id = crypto.randomUUID(), tok = state.duo.media_token;
+  if (file.type.startsWith("image/")) {
+    const blob = await (await fetch(await toJpeg(file, 2000, 0.85))).blob();
+    const path = `${tok}/${id}.jpg`;
+    await upload(path, blob, "image/jpeg", onProgress);
+    await rpc("duo_add_media", { p_key: KEY, p_path: path, p_kind: "image" });
+  } else if (file.type.startsWith("video/")) {
+    if (file.size > 50 * 1024 * 1024) throw new Error(`« ${file.name} » fait plus de 50 Mo : raccourcis-la ou envoie-la en qualité réduite.`);
+    const ext = (/\.(mp4|mov|webm|m4v)$/i.exec(file.name)?.[1] || (file.type.includes("quicktime") ? "mov" : file.type.includes("webm") ? "webm" : "mp4")).toLowerCase();
+    const path = `${tok}/${id}.${ext}`;
+    await upload(path, file, file.type || "video/mp4", onProgress);
+    await rpc("duo_add_media", { p_key: KEY, p_path: path, p_kind: "video" });
+  } else throw new Error(`« ${file.name} » n'est ni une photo ni une vidéo.`);
+}
+
 // ---------------------------------------------------------------- clé personnelle
 const params = new URLSearchParams(location.search);
 let KEY = params.get("k") || "";
@@ -170,6 +203,9 @@ function ruthCard(day) {
 }
 const who = (slot) => { const d = state.duo; return slot === d.me.slot ? d.me.name : (d.partner?.name || "l'autre"); };
 const partnerName = () => state.duo.partner?.name || "l'autre";
+const isLast = (x) => x && x.day === state.duo.end;
+const isDefi = (x) => x && x.day >= DEFI_FROM && x.day < state.duo.end && !(x.gift && (x.gift.has_photo || x.gift.message));
+const reasonsCount = (a) => (a || []).filter((r) => r && r.trim()).length;
 const focusDay = () => { const d = state.duo; return d.today < d.start ? d.start : d.today > d.end ? d.end : d.today; };
 
 async function viewHome() {
@@ -177,8 +213,12 @@ async function viewHome() {
   const fd = d.days.find((x) => x.day === focus);
   root.innerHTML = hero() + `<main>
     <div class="today">
-      <section class="card" id="gift-zone"><p class="kicker">${focus === today ? "Aujourd'hui" : today < d.start ? "Premier jour" : "Dernier jour"} · ${esc(frDate(focus))}</p>${await giftBlock(fd)}</section>
+      ${isLast(fd) ? `<section class="card last-card"><p class="kicker">${focus === today ? "Aujourd'hui" : "Dernier jour"} · ${esc(frDate(focus))}</p>
+          <h2 class="h2">Le 24, on s'offre tous les deux</h2><p class="muted">Nos 24 raisons, et l'album du repas de famille.</p>
+          <a class="btn btn--rose" href="#/jour/${fd.day}">Ouvrir notre 24</a></section>`
+        : `<section class="card" id="gift-zone"><p class="kicker">${focus === today ? "Aujourd'hui" : today < d.start ? "Premier jour" : "Dernier jour"} · ${esc(frDate(focus))}</p>${await giftBlock(fd)}</section>`}
       ${ruthCard(focus)}
+      ${!isLast(fd) && today >= DEFI_FROM && today < d.end ? lastTeaser() : ""}
     </div>
     <h2 class="section-title">Nos jours</h2>
     <p class="legend"><span class="l-me">${esc(d.me.name)} prépare</span><span class="l-you">${esc(partnerName())} prépare</span></p>
@@ -187,7 +227,20 @@ async function viewHome() {
   bindGift(fd);
 }
 
+function lastTeaser() {
+  const d = state.duo, n = reasonsCount(d.reasons?.mine);
+  return `<section class="card last-card"><p class="kicker">Le ${+d.end.slice(8)} se prépare</p>
+    <h2 class="h2">24 raisons pour ${esc(partnerName())}</h2>
+    <p class="muted">${n ? `Tu en as écrit ${n} sur 24.` : `Écris, petit à petit, 24 raisons pour lesquelles tu te sens bien avec ${esc(partnerName())}.`} ${esc(partnerName())} les découvrira le ${+d.end.slice(8)}.</p>
+    <a class="btn btn--ghost" href="#/jour/${d.end}">${n ? "Continuer" : "Commencer"}</a></section>`;
+}
+
 function dayTile(x) {
+  if (isLast(x)) {
+    const d = state.duo, n = +x.day.slice(8), done = reasonsCount(d.reasons?.mine) >= 24;
+    const lbl = `${frDate(x.day)} — on s'offre tous les deux`;
+    return `<li class="day day--both ${x.day === d.today ? "day--today" : ""}"><a href="#/jour/${x.day}" aria-label="${esc(lbl)}"><span class="day__ico">${done ? "♥" : "✎"}</span><span class="day__n">${n}</span><span class="day__who">Nous deux</span></a></li>`;
+  }
   const d = state.duo, today = d.today, n = +x.day.slice(8);
   const past = x.day <= today, thumb = x.gift?.thumb;
   let ico = "";
@@ -208,6 +261,7 @@ async function giftContent(x, fromName) {
     ${photo ? `<figure class="gift__photo" style="margin:0"><img src="${photo}" alt="Photo du ${esc(frDate(x.day))}"></figure>` : ""}
     ${g.message ? `<p class="gift__msg">${esc(g.message)}</p>` : ""}
     ${g.verse || g.verse_ref ? `<blockquote class="verse">${g.verse ? `<p>${esc(g.verse)}</p>` : ""}${g.verse_ref ? `<cite>${esc(g.verse_ref)}</cite>` : ""}</blockquote>` : ""}
+    ${g.challenge ? `<div class="defi"><p class="defi__k">Le défi du jour</p><p class="defi__t">${esc(g.challenge)}</p></div>` : ""}
     <p class="gift__from">— ${esc(fromName)} ♥</p></div>`;
 }
 
@@ -240,6 +294,15 @@ async function giftBlock(x) {
 
 function editor(x) {
   const g = x.gift || {}, d = state.duo;
+  if (isDefi(x)) return `<h2 class="h2">${x.day === d.today ? "C'est ton tour" : "Préparer ce jour"} : un passage et un défi pour ${esc(partnerName())}</h2>
+    <p class="muted" style="margin-top:-4px">Un passage biblique, puis un défi : une façon concrète de le vivre aujourd'hui. ${x.day > d.today ? `Il restera caché jusqu'au ${esc(frDate(x.day, { day: "numeric", month: "long" }))}.` : `Dès que tu l'enregistres, ${esc(partnerName())} peut l'ouvrir.`}</p>
+    <form id="f-gift">
+      <div class="field"><label for="vr">Passage</label><input class="input" id="vr" name="vr" maxlength="120" placeholder="Philippiens 2:3-4" value="${esc(g.verse_ref || "")}"></div>
+      <div class="field"><label for="vs">Texte du passage</label><textarea class="input" id="vs" name="vs" maxlength="2000" style="min-height:110px" placeholder="« Ne faites rien par esprit de rivalité… »">${esc(g.verse || "")}</textarea></div>
+      <div class="field"><label for="defi">Le défi</label><textarea class="input" id="defi" name="defi" maxlength="2000" style="min-height:90px" placeholder="Aujourd'hui, je te propose de…">${esc(g.challenge || "")}</textarea></div>
+      <div class="row"><button class="btn btn--rose" type="submit">${x.gift ? "Enregistrer" : "Offrir ce défi"}</button>
+        ${x.gift ? `<button type="button" class="btn btn--ghost" data-act="cancel-edit">Annuler</button>` : ""}</div>
+    </form>`;
   const pv = g.has_photo ? photoCache[x.day] || g.thumb : "";
   return `<h2 class="h2">${x.day === d.today ? "C'est ton tour" : "Préparer ce cadeau"} : un cadeau pour ${esc(partnerName())}</h2>
     <p class="muted" style="margin-top:-4px">Une photo, un mot doux, un verset. ${x.day > d.today ? `Il restera caché jusqu'au ${esc(frDate(x.day, { day: "numeric", month: "long" }))}.` : `Dès que tu l'enregistres, ${esc(partnerName())} peut l'ouvrir.`}</p>
@@ -270,30 +333,31 @@ function bindGift(x) {
       $("#rm", zone).hidden = false; $("#pick-label", zone).textContent = "Changer la photo";
     } catch (e) { fail(e); }
   };
-  $("#file", zone).onchange = (e) => { setPhoto(e.target.files[0]); e.target.value = ""; };
+  if ($("#file", zone)) $("#file", zone).onchange = (e) => { setPhoto(e.target.files[0]); e.target.value = ""; };
+  const F = (n) => form[n] || { value: "" };
   // Brouillon : le texte est gardé dans ce navigateur à chaque frappe, jusqu'à l'envoi du cadeau.
   const dkey = `notre-avent-brouillon-${x.day}`;
   try {
     const dr = JSON.parse(localStorage.getItem(dkey) || "null");
-    if (dr && (dr.msg || dr.vs || dr.vr)) {
-      form.msg.value = dr.msg || ""; form.vs.value = dr.vs || ""; form.vr.value = dr.vr || "";
+    if (dr && (dr.msg || dr.vs || dr.vr || dr.defi)) {
+      F("msg").value = dr.msg || ""; F("vs").value = dr.vs || ""; F("vr").value = dr.vr || ""; F("defi").value = dr.defi || "";
       toast("Ton brouillon a été retrouvé");
     }
   } catch {}
   form.addEventListener("input", () => {
-    try { localStorage.setItem(dkey, JSON.stringify({ msg: form.msg.value, vs: form.vs.value, vr: form.vr.value })); } catch {}
+    try { localStorage.setItem(dkey, JSON.stringify({ msg: F("msg").value, vs: F("vs").value, vr: F("vr").value, defi: F("defi").value })); } catch {}
   });
   form.addEventListener("paste", (e) => {
     const f = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
     if (f) { e.preventDefault(); setPhoto(f); }
   });
-  $("#rm", zone).onclick = () => { photoState = { removed: true }; $("#pv", zone).hidden = true; $("#rm", zone).hidden = true; $("#pick-label", zone).textContent = "Choisir une photo"; };
+  if ($("#rm", zone)) $("#rm", zone).onclick = () => { photoState = { removed: true }; $("#pv", zone).hidden = true; $("#rm", zone).hidden = true; $("#pick-label", zone).textContent = "Choisir une photo"; };
   form.onsubmit = async (e) => {
     e.preventDefault();
     const btn = $("button[type=submit]", form); busy(btn, true);
     try {
-      await rpc("duo_put", { p_key: KEY, p_day: x.day, p_message: form.msg.value.trim(), p_verse: form.vs.value.trim(), p_verse_ref: form.vr.value.trim(),
-        p_photo: photoState?.photo || "", p_thumb: photoState?.thumb || "", p_keep_photo: !photoState });
+      await rpc("duo_put", { p_key: KEY, p_day: x.day, p_message: F("msg").value.trim(), p_verse: F("vs").value.trim(), p_verse_ref: F("vr").value.trim(),
+        p_photo: photoState?.photo || "", p_thumb: photoState?.thumb || "", p_keep_photo: !photoState, p_challenge: F("defi").value.trim() });
       delete photoCache[x.day];
       if (photoState?.photo) photoCache[x.day] = photoState.photo;
       const was = !!x.gift;
@@ -307,19 +371,97 @@ function bindGift(x) {
 
 async function viewDay(day) {
   const d = state.duo, x = d.days.find((y) => y.day === day);
-  if (!x || (!x.mine && day > d.today)) { location.hash = ""; return; }
+  if (!x || (!x.mine && !isLast(x) && day > d.today)) { location.hash = ""; return; }
   const i = d.days.indexOf(x), prev = d.days[i - 1], next = d.days[i + 1];
   const reachable = (y) => y && (y.mine || y.day <= d.today);
   const r = ruthOf(day);
   root.innerHTML = hero(`<a class="back" href="#">← Retour</a>`) + `<main>
-    <section class="card" id="gift-zone"><p class="kicker">${esc(cap(frDate(day)))}</p>${await giftBlock(x)}</section>
+    ${isLast(x) ? await lastDay(x) : `<section class="card" id="gift-zone"><p class="kicker">${esc(cap(frDate(day)))}</p>${await giftBlock(x)}</section>`}
     ${r?.open ? `<section class="card"><p class="kicker">La méditation du jour</p><h2 class="h2">${esc(r.title)}</h2><div class="meditation" id="day-book">${richText(r.text)}</div></section>` : ""}
     <nav class="day-nav">${reachable(prev) ? `<a class="btn btn--ghost" href="#/jour/${prev.day}">← ${+prev.day.slice(8)}</a>` : "<span></span>"}
       ${reachable(next) ? `<a class="btn btn--ghost" href="#/jour/${next.day}">${+next.day.slice(8)} →</a>` : "<span></span>"}</nav>
   </main>`;
-  bindGift(x);
+  if (isLast(x)) bindLast(); else bindGift(x);
   if (r?.open && $("#day-book")) fillBook($("#day-book"), day, r.title);
   scrollTo(0, 0);
+}
+
+// ---------------------------------------------------------------- le 24 : on s'offre tous les deux
+async function lastDay(x) {
+  const d = state.duo, R = d.reasons || {}, mine = R.mine || [], reached = d.today >= d.end;
+  const old = x.gift ? `<section class="card" id="gift-zone"><p class="kicker">${esc(cap(frDate(x.day)))}</p>${await giftBlock(x)}</section>` : "";
+  const theirs = reached && R.theirs ? R.theirs.filter((r) => r && r.trim()) : null;
+  const tc = R.theirs_count || 0;
+  return `${old}
+    <section class="card last-head"><p class="kicker">${esc(cap(frDate(x.day)))}</p>
+      <h2 class="h2">Le ${+x.day.slice(8)}, on s'offre tous les deux</h2>
+      <p class="muted">Chacun écrit 24 raisons pour lesquelles il se sent bien avec l'autre, et on remplit ensemble l'album du repas de famille.</p></section>
+
+    <section class="card"><p class="kicker">Ses raisons</p>
+      ${theirs && theirs.length ? (state.reasonsOpen
+        ? `<h2 class="h2">Les ${theirs.length} raisons de ${esc(partnerName())}</h2><ol class="reasons reasons--show">${theirs.map((r, i) => `<li style="animation-delay:${i * 90}ms">${esc(r)}</li>`).join("")}</ol>`
+        : `<div class="gift-wrap"><h2 class="h2">${esc(partnerName())} t'a écrit ${theirs.length} raison${theirs.length > 1 ? "s" : ""}</h2>
+            <button class="box" data-act="open-reasons" aria-label="Découvrir ses raisons"><span class="box__body"></span><span class="box__ribbon-v"></span><span class="box__lid"></span><span class="box__bow"></span></button>
+            <button class="btn btn--rose" data-act="open-reasons">Découvrir ses raisons</button></div>`)
+        : reached ? `<h2 class="h2">${esc(partnerName())} écrit encore…</h2><p class="muted">Reviens un peu plus tard ♥</p><div class="row"><button class="btn btn--ghost" data-act="reload">Actualiser</button></div>`
+        : `<h2 class="h2">${esc(partnerName())} prépare ses raisons</h2><p class="muted">${tc ? `${tc} sur 24 déjà écrites. ` : ""}Tu les découvriras le ${+d.end.slice(8)}.</p>`}
+    </section>
+
+    <section class="card"><p class="kicker">Tes raisons</p>
+      <h2 class="h2">24 raisons pour ${esc(partnerName())}</h2>
+      <p class="muted" style="margin-top:-4px">Pourquoi tu te sens bien avec ${esc(partnerName())}. ${reached ? `${esc(partnerName())} les voit dès que tu enregistres.` : `Elles restent cachées jusqu'au ${+d.end.slice(8)}.`} Tu peux les écrire petit à petit.</p>
+      <form id="f-reasons"><ol class="reasons reasons--edit">${Array.from({ length: 24 }, (_, i) => `<li><input class="input" name="r${i}" maxlength="400" value="${esc(mine[i] || "")}" aria-label="Raison ${i + 1}"></li>`).join("")}</ol>
+        <div class="row"><button class="btn btn--rose" type="submit">Enregistrer mes raisons</button><span class="muted" id="r-count">${reasonsCount(mine)} / 24</span></div></form>
+    </section>
+
+    <section class="card"><p class="kicker">L'album</p>
+      <h2 class="h2">Le repas de famille</h2>
+      <p class="muted" style="margin-top:-4px">Ajoutez vos photos et vidéos, tous les deux. Vidéos : 50 Mo au plus chacune.</p>
+      <div class="album">${(d.media || []).map((m) => `<figure class="album__item">${m.kind === "video"
+        ? `<video src="${MEDIA_URL(esc(m.path))}" controls playsinline preload="metadata"></video>`
+        : `<a href="${MEDIA_URL(esc(m.path))}" target="_blank" rel="noopener"><img src="${MEDIA_URL(esc(m.path))}" alt="" loading="lazy"></a>`}
+        ${m.slot === d.me.slot ? `<button class="album__del" data-act="del-media" data-id="${m.id}" aria-label="Retirer">✕</button>` : ""}</figure>`).join("")}</div>
+      <div id="up-list"></div>
+      <label class="btn btn--ghost" style="cursor:pointer;margin-top:12px">Ajouter des photos ou vidéos<input type="file" accept="image/*,video/*" multiple id="media-file" hidden></label>
+    </section>`;
+}
+
+function bindLast() {
+  const form = $("#f-reasons");
+  if (form) {
+    const dkey = "notre-avent-raisons";
+    const vals = () => Array.from({ length: 24 }, (_, i) => form[`r${i}`].value);
+    try {
+      const dr = JSON.parse(localStorage.getItem(dkey) || "null");
+      if (dr && dr.some((v, i) => v && v !== form[`r${i}`].value)) { dr.forEach((v, i) => { if (v) form[`r${i}`].value = v; }); toast("Ton brouillon a été retrouvé"); }
+    } catch {}
+    const count = () => ($("#r-count").textContent = `${reasonsCount(vals())} / 24`);
+    count();
+    form.addEventListener("input", () => { count(); try { localStorage.setItem(dkey, JSON.stringify(vals())); } catch {} });
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $("button[type=submit]", form); busy(btn, true);
+      try {
+        await rpc("duo_put_reasons", { p_key: KEY, p_reasons: vals().map((v) => v.trim()) });
+        try { localStorage.removeItem(dkey); } catch {}
+        toast("Tes raisons sont enregistrées ♥"); await loadDuo(); busy(btn, false);
+      } catch (err) { busy(btn, false); fail(err); }
+    };
+  }
+  const input = $("#media-file");
+  if (input) input.onchange = async (e) => {
+    const files = [...e.target.files]; e.target.value = "";
+    const list = $("#up-list");
+    let okN = 0;
+    for (const f of files) {
+      const row = document.createElement("div"); row.className = "up";
+      row.innerHTML = `<span class="up__name"></span><span class="up__bar"><i></i></span>`;
+      $(".up__name", row).textContent = f.name; list.append(row);
+      try { await sendMedia(f, (p) => ($("i", row).style.width = Math.round(p * 100) + "%")); okN++; row.remove(); }
+      catch (err) { row.classList.add("up--err"); $(".up__name", row).textContent = err.message; }
+    }
+    if (okN) { toast(okN > 1 ? `${okN} fichiers ajoutés` : "Ajouté à l'album ♥"); await loadDuo(); await route(); }
+  };
 }
 
 // ---------------------------------------------------------------- actions
@@ -333,6 +475,8 @@ document.addEventListener("click", async (e) => {
     if (act === "edit") { state.editing = true; await route(); state.editing = false; }
     else if (act === "cancel-edit") { state.editing = false; await route(); }
     else if (act === "reload") { await loadDuo(); await route(); }
+    else if (act === "open-reasons") { $(".box")?.classList.add("is-open"); state.reasonsOpen = true; setTimeout(() => route().catch(fail), 650); }
+    else if (act === "del-media") { a.disabled = true; await rpc("duo_del_media", { p_key: KEY, p_id: +a.dataset.id }); toast("Retiré de l'album"); await loadDuo(); await route(); }
     else if (act === "unwrap") {
       const day = a.dataset.day, x = state.duo.days.find((y) => y.day === day);
       const box = $(".box"); box?.classList.add("is-open");
