@@ -13,10 +13,22 @@ export const VILLAGES = [
   { name: "La pratique de la foi", q: ["Dans quel type d'église aimons-nous aller ?", "Quelles sont nos doctrines ?", "Les dons spirituels…"] },
   { name: "Le travail", q: ["Quelle vie de travail voulons-nous avoir ?"] },
   { name: "La vie simple, la vie réfléchie", q: ["Vie simple ou vie réfléchie ?"] },
-  { name: "La réalité spirituelle", q: ["La réalité spirituelle (formation en ligne)"] },
-  { name: "La consécration", q: ["La consécration"] },
-  { name: "La situation familiale", q: ["La situation familiale"] },
 ];
+
+// Thèmes à travailler (pas encore des villages du chemin)
+export const THEMES = [
+  { name: "La réalité spirituelle", note: "Formation en ligne" },
+  { name: "La consécration" },
+  { name: "La situation familiale" },
+];
+
+export function viewThemes(root, { esc, hero, tabs }) {
+  root.innerHTML = hero("", tabs("themes")) + `<main>
+    <section class="card"><p class="kicker">À venir</p><h2 class="h2">Thèmes à travailler</h2>
+      <p class="muted">Des sujets à prendre le temps de travailler ensemble.</p>
+      <ul class="themes">${THEMES.map((t) => `<li><strong>${esc(t.name)}</strong>${t.note ? `<span>${esc(t.note)}</span>` : ""}</li>`).join("")}</ul>
+    </section></main>`;
+}
 
 // ------------------------------------------------------------------ géométrie de la carte
 const W = 400, TOP = 70, GAP = 250;

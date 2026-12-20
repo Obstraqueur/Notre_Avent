@@ -5,7 +5,7 @@
 // Données : Supabase (projet « Cadeaux de Noël »), règles dans
 // Cadeaux_de_Noel/supabase/migrations/20261201130000_notre_avent_liens.sql.
 
-import { viewVillage } from "./village.js";
+import { viewVillage, viewThemes } from "./village.js";
 
 const SUPABASE_URL = "https://ekcpvezajijhrpgwgqwh.supabase.co";
 const SUPABASE_KEY = "sb_publishable_PKSl-Jbjvz-Rd2OhF1GTNQ_dZbUlCkC";
@@ -153,6 +153,7 @@ async function loadDuo() { state.duo = KEY ? await rpc("duo_page", { p_key: KEY 
 async function route() {
   if (!state.duo) return viewNoKey();
   if (!state.duo.me.name) return viewName();
+  if (location.hash === "#/themes") return viewThemes(root, { esc, hero, tabs });
   const v = location.hash.match(/^#\/village(?:\/(\d+))?$/);
   if (v) return viewVillage(root, { rpc, KEY, esc, toast, hero, tabs }, v[1] === undefined ? null : +v[1]);
   const m = location.hash.match(/^#\/jour\/(\d{4}-\d{2}-\d{2})$/);
@@ -173,7 +174,7 @@ function hero(inner = "", after = "") {
   </header>`;
 }
 
-const tabs = (on) => `<nav class="tabs"><a href="#" class="${on === "cal" ? "is-on" : ""}">Calendrier</a><a href="#/village" class="${on === "village" ? "is-on" : ""}">Le village</a></nav>`;
+const tabs = (on) => `<nav class="tabs"><a href="#" class="${on === "cal" ? "is-on" : ""}">Calendrier</a><a href="#/village" class="${on === "village" ? "is-on" : ""}">Le village</a><a href="#/themes" class="${on === "themes" ? "is-on" : ""}">Thèmes</a></nav>`;
 
 function viewNoKey() {
   root.innerHTML = hero() + `<main><section class="card auth">
